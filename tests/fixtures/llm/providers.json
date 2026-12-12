@@ -1,0 +1,69 @@
+{
+  "_note": "三种接口的返回样例，字段按 2026-11-11 的官方参考文档（示例响应）手写，不是真实调用录下来的。",
+  "anthropic": {
+    "id": "msg_test",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-test",
+    "content": [
+      {"type": "text", "text": "先查一下器件表。"},
+      {"type": "tool_use", "id": "toolu_1", "name": "catalog_search", "input": {"category": "mosfet"}}
+    ],
+    "stop_reason": "tool_use",
+    "stop_sequence": null,
+    "usage": {"input_tokens": 1200, "output_tokens": 80, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 50}
+  },
+  "openai_chat": {
+    "id": "chatcmpl-test",
+    "object": "chat.completion",
+    "model": "gpt-test",
+    "choices": [
+      {
+        "index": 0,
+        "finish_reason": "tool_calls",
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {"id": "call_1", "type": "function", "function": {"name": "catalog_search", "arguments": "{\"category\": \"mosfet\"}"}}
+          ]
+        }
+      }
+    ],
+    "usage": {"prompt_tokens": 1500, "completion_tokens": 80, "total_tokens": 1580, "prompt_tokens_details": {"cached_tokens": 300}}
+  },
+  "openai_responses": {
+    "id": "resp_test",
+    "object": "response",
+    "status": "completed",
+    "error": null,
+    "incomplete_details": null,
+    "model": "gpt-test",
+    "output": [
+      {"type": "reasoning", "id": "rs_1", "summary": []},
+      {"type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
+       "content": [{"type": "output_text", "text": "{\"ok\": true}", "annotations": []}]}
+    ],
+    "usage": {"input_tokens": 1500, "input_tokens_details": {"cached_tokens": 300, "cache_write_tokens": 0},
+              "output_tokens": 40, "output_tokens_details": {"reasoning_tokens": 10}, "total_tokens": 1540}
+  },
+  "openai_responses_tool": {
+    "id": "resp_test2",
+    "object": "response",
+    "status": "completed",
+    "model": "gpt-test",
+    "output": [
+      {"type": "function_call", "id": "fc_1", "call_id": "call_9", "name": "catalog_search", "arguments": "{\"category\": \"diode\"}", "status": "completed"}
+    ],
+    "usage": {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10}
+  },
+  "openai_responses_incomplete": {
+    "id": "resp_test3",
+    "object": "response",
+    "status": "incomplete",
+    "incomplete_details": {"reason": "max_output_tokens"},
+    "model": "gpt-test",
+    "output": [],
+    "usage": {"input_tokens": 100, "output_tokens": 8192}
+  }
+}

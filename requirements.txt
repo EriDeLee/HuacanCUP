@@ -6,3 +6,6 @@ PyYAML==6.0.3
 # Both were already installed as transitive dependencies of skidl; now pinned because we import them.
 numpy==2.5.4
 matplotlib==3.11.2
+# M3: the LLM client validates structured output against JSON Schema (eda_agent/llm/client.py).
+# Same pin as before; it used to be a test-only dependency in requirements-dev.txt.
+jsonschema==4.26.0

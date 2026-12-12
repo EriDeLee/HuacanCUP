@@ -20,7 +20,7 @@ files = ["eda_agent"]
 exclude = ["eda_agent/kicad_side/"]
 
 [[tool.mypy.overrides]]
-module = ["skidl", "skidl.*"]
+module = ["skidl", "skidl.*", "jsonschema", "jsonschema.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

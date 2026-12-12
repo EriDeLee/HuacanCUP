@@ -86,6 +86,105 @@ class PlacementConfig(BaseModel):
     weights: PlacementWeights = PlacementWeights()
 
 
+ProviderKind = Literal["anthropic", "openai_chat", "openai_responses"]
+Tier = Literal["cheap", "mid", "strong"]
+
+
+class ProviderConfig(BaseModel):
+    """一个供应商入口。密钥不写在这里，只写放密钥的环境变量名（AGENTS.md）。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: ProviderKind
+    base_url: str
+    api_key_env: str
+    # 结构化输出：native = 用接口自带的 JSON Schema 约束；prompt = 只在提示里给 Schema、本地校验
+    # （有的 OpenAI 兼容网关不支持 response_format）。两种都在本地再校验一次。
+    structured: Literal["native", "prompt"] = "native"
+    # Anthropic：x-api-key（官方）或 bearer（部分网关）
+    auth: Literal["x-api-key", "bearer"] = "x-api-key"
+    anthropic_version: str = "2023-06-01"
+    # Chat Completions：新接口用 max_completion_tokens，老的兼容网关只认 max_tokens
+    max_tokens_field: Literal["max_completion_tokens", "max_tokens"] = "max_completion_tokens"
+
+
+class TierConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str  # providers 里的名字
+    model: str  # 供应商那边的模型名
+    max_tokens: int = Field(default=8192, gt=0)
+
+
+class Price(BaseModel):
+    """美元 / 百万 token。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+    cached_input: float | None = Field(default=None, ge=0)  # 缺省按 input 算
+    cache_write: float | None = Field(default=None, ge=0)  # 缺省按 input 算
+    estimated: bool = False  # 不是从官方价目表抄的，是估计
+
+
+class RetryConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    attempts: int = Field(default=5, ge=1)  # 网络错误、限流、5xx 最多试几次（含第一次）
+    base_delay_s: float = Field(default=2.0, ge=0)
+    max_delay_s: float = Field(default=60.0, ge=0)
+
+
+class LlmCacheConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = True
+    dir: Path = Path("runs/.llm_cache")
+    # 多路并行时缓存是否跨路共享（D44，默认共享）
+    share_across_branches: bool = True
+
+
+class LlmConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    providers: dict[str, ProviderConfig] = Field(default_factory=dict)
+    tiers: dict[Tier, TierConfig] = Field(default_factory=dict)
+    prices: dict[str, Price] = Field(default_factory=dict)  # 键是模型名
+    timeout_s: float = Field(default=300, gt=0)
+    retry: RetryConfig = RetryConfig()
+    structured_attempts: int = Field(default=3, ge=1, le=3)  # AGENTS.md：校验失败重试 ≤3 次
+    cache: LlmCacheConfig = LlmCacheConfig()
+
+
+class RetryLimits(BaseModel):
+    """回退边的次数上限（PLAN §4），每一路各自计数。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    g1: int = Field(default=5, ge=0)  # S4 ↔ G1
+    g2: int = Field(default=6, ge=0)  # G2 失败 → S6 → S3/S4
+    g3: int = Field(default=4, ge=0)  # G3 失败 → 版图调整重布
+    # 两层回退（ADR-0017/0018，D47）：同一个布线器内部，版图智能体最多调几次才换下一个布线器
+    layout_per_router: int = Field(default=2, ge=0)
+
+
+class OrchestratorConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    budget_usd: float = Field(default=10.0, gt=0)  # 整次运行（全部路合计）的费用上限，D45
+    retries: RetryLimits = RetryLimits()
+    routers: tuple[str, ...] = ("tracemaker", "fastroute", "krt")  # 按顺序选第一个可用的
+    topologies: int = Field(default=1, ge=1)  # 1 × 1 = 单路
+    strategies: tuple[str, ...] = ("inventory",)
+
+
+class SwarmConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    exchange: Literal["on", "off"] = "on"
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -93,6 +192,9 @@ class Config(BaseModel):
     gates: GatesConfig = GatesConfig()
     pcb: PcbConfig = PcbConfig()
     placement: PlacementConfig = PlacementConfig()
+    llm: LlmConfig = LlmConfig()
+    orchestrator: OrchestratorConfig = OrchestratorConfig()
+    swarm: SwarmConfig = SwarmConfig()
 
 
 def default_config_path() -> Path:
@@ -121,4 +223,13 @@ def load_config(path: Path | None = None) -> Config:
             if isinstance(value := getattr(tools, name), Path)
         }
     )
-    return cfg.model_copy(update={"tools": resolved})
+    cache = cfg.llm.cache.model_copy(update={"dir": _absolute(cfg.llm.cache.dir)})
+    llm = cfg.llm.model_copy(update={"cache": cache})
+    return cfg.model_copy(update={"tools": resolved, "llm": llm})
+
+
+def config_sha256(path: Path | None = None) -> str:
+    """配置文件内容的哈希，记进每次运行（review-queue P1 第 9 条）。"""
+    import hashlib
+
+    return hashlib.sha256((path or default_config_path()).read_bytes()).hexdigest()
