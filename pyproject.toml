@@ -1,4 +1,15 @@
-# 只放工具配置；依赖见 requirements*.txt（ADR-0005：只用 pip）。
+# 依赖见 requirements*.txt（ADR-0005：只用 pip）。从源码运行，或在项目 venv 内可编辑安装。
+[project]
+name = "eda-agent"
+version = "0.3.0"
+requires-python = ">=3.12"
+
+[project.scripts]
+eda-agent = "eda_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["eda_agent*"]
+
 
 [tool.ruff]
 line-length = 100

@@ -1,7 +1,7 @@
 # 基于AI智能体的电子电路全流程自动化设计系统 — 实现方案
 
 > 本文件是整个仓库的设计依据，交给编码智能体实现。实现时遇到与本文冲突的情况，先改本文再改代码。
-> 截止：2027-03-05 17:00（华灿奖·主题十五·方向一）。最近修订：2026-11-08（ADR-0016 ~ ADR-0018）。
+> 截止：2027-03-05 17:00（华灿奖·主题十五·方向一）。最近修订：2026-12-12（ADR-0019）。
 
 ---
 
@@ -249,6 +249,7 @@ S11 bringup      （板子回来后）生成上电步骤 + 每步期望读数（
 - `parts[].role`（hub / connector / passive）、`parts[].anchor`：只给原理图引擎用，说明元件怎么画、画在谁旁边；不填就自动推断（ADR-0013）。
 - `nets[].external_supply`（默认 false）：这个网络的电由板外经连接器送进来；原理图只在这类网络上放 PWR_FLAG（ADR-0008）。
 - `ratings` 字段来自数据手册检索结果，并记录出处（`ratings_source: {doc_id, page}`），供规则检查使用。
+- `board.placement_hints` 表达靠近或远离的位号与目标中心距。`edge_connectors` 选边，`keepouts` 是矩形禁布区，`copper_pours` 和 `silkscreen_notes` 是预留建议（ADR-0018）。
 
 ### 5.3 `GateReport`
 G1、G2、G3 共用同一个报告格式。模型在 `eda_agent/gates/report.py`，JSON Schema 是 `schemas/gate_report.schema.json`（由模型导出，M2 定）。
@@ -311,6 +312,7 @@ runs/<run_id>/
   state.json            当前状态、每一路的回退计数、费用累计（用于断点续跑）
 ```
 网页回放和时间线按 branch id 把记录分到各路（§11）。
+M3 单路在 S4 生成首份快照。后续 `sim/`、`kicad/` 计划按快照分版，防止诊断或重布覆盖原文件（ADR-0019）。
 
 ---
 
@@ -333,6 +335,9 @@ runs/<run_id>/
 
 "模型档位"在 `config.yaml` 里映射到具体模型名，不在代码里写死。
 
+M3 先做 1×1，S1 和 S9 用 CLI 确认。第 3 步从 `parts/stub_catalog.yaml` 选型；S8 由程序出估价 BOM，S9 审批 BOM。
+真实采购申请和检索工具留给 M4。上表中的工具名在接口里把点改为下划线，按编号查看详情用 `finding_detail`、`net_detail`（ADR-0019）。
+
 **分支阶段的档位**：先不做特殊处理，各角色照上表（用户 2026-11-08：费用先不管；「过 G1 之前用便宜档、过了换强档」的想法记在 ADR-0016）。汇合选优（S7b）不是智能体，是 `orchestrator/swarm.py` 里的确定性程序。
 
 ---
@@ -348,7 +353,7 @@ runs/<run_id>/
    - 每个 IC 电源脚附近有去耦电容（按网络拓扑判断，不按距离）
    - **额定值检查**：网络标称电压（来自 spec 接口 + 仿真 DC 工作点）≤ 器件 `ratings` × 降额系数（默认 0.8）
    - 封装可装配性：与 spec.constraints.assembly / min_package 冲突即报错
-3. **KiCad ERC**：SKiDL 生成 `.kicad_sch` → `kicad-cli sch erc --format json --severity-error --exit-code-violations`。
+3. **KiCad ERC**：自写引擎生成 `.kicad_sch`（ADR-0013）→ `kicad-cli sch erc --format json --severity-all --exit-code-violations`，只按 error 判定。
 
 ### G2 sim
 - 测试台由 `sim/testbench.py` 根据 spec.acceptance 的 `testbench` 字段**模板化生成**：激励源、负载、测量语句（`.meas`）都由代码拼接，模型不参与。
@@ -364,7 +369,7 @@ runs/<run_id>/
 - 每条验收标准的实测值、阈值和余量都写进报告，通过的也写；S7b 汇合选优按余量排名（ADR-0016）。
 
 ### G3 drc
-- `kicad-cli pcb drc --format json --schematic-parity --severity-error --exit-code-violations`
+- `kicad-cli pcb drc --format json --schematic-parity --severity-all --exit-code-violations`，只按 error 判定。
 - 额外检查：未布通网络数 = 0；板尺寸 ≤ spec 约束；电源网络线宽 ≥ 按电流估算的最小值（IPC-2221 公式，代码计算；版图智能体布线前也用这段代码定线宽）。
 
 ---
@@ -535,8 +540,8 @@ memory/designs/<run_id>/   通过的设计（README + design.json），供检索
 - [ ] 评委网页的部署环境能不能访问向量服务的 API 端口（不能时用 §9 的退路）
 - [ ] 协创者号平台的提交要求：海报、演示视频、可体验网址的格式；项目展示网站的提交格式（仓库 + Demo URL 的具体要求）
 - [ ] HWE-Bench 作者回复
-- [ ] TraceMaker 在我们自己生成的板子上的布线结果（`examples/` 的 11 个样例，含 uno_like_board）；Linux CI 的冒烟里接入它（ADR-0017）
-- [ ] 换布线器、版图智能体调整后重布，这两层回退怎么嵌套（M3，ADR-0017、ADR-0018）
+- [ ] TraceMaker 在我们自己生成的板子上的布线结果（`examples/` 的 12 个样例，含 uno_like_board、li4s_protect）；Linux CI 的冒烟里接入它（ADR-0017）
+- [ ] 两层回退规则已定，待接入：同一布线器内最多调整 2 次，每次重布（含换工具）共用 4 次额度，换工具只重置内部计数（ADR-0017、ADR-0018）
 - [ ] 多方案并行（ADR-0016）：余量怎么归一、四项指标怎么合成一个分数；板面积怎么算（现在 `board.size_mm` 是输入）；指纹算法；`prefer_inventory`、`budget_cny` 和选型策略、排名怎么衔接；并行专门的费用控制（先不管，以后再定）；实时模式默认跑几路、费用上限多少
 - [ ] 路与路之间的交流（ADR-0016，轻量版）：消息的字段、哪些事实该写进记事板、各路读多少（§3.1 上下文取舍）、和「防止各路趋同」怎么共存；评测要不要加「有交流 / 无交流」一组；以后要不要加评审、协调员、借用子电路、拼混合路
 - [ ] 自动摆放（ADR-0018）：~~迭代算法和分数权重；种子的用法~~ 已在 M2 定下（模拟退火加三档合法化、分数五项、一路默认一个种子，review-queue D32–D36）；12 个样例上元件不重叠、不出板、连接器贴边、auto 不比 rows 差，已验证（`eval/m2_placement.py`，每种摆法布线 3 次，未布通和 DRC 错误均为 0）。li4s_protect 的 design.json 和手摆坐标（examples/li4s_protect/manual/plan.json）已提供，比较时只取元件位置，用同一个布线器重新布线；结论：auto 不差于手摆，算过（结果见 ADR-0018）。还没定：IR 的 `board` 里摆放提示的字段；auto 多出来的丝印警告已用 D40 解决（位号文字的框算进占位，11 个样例 silk_overlap 0 条）

@@ -1,0 +1,48 @@
+{
+  "note": "手写的离线回复，验证单路 S0–S4。未调用真实模型。",
+  "requirement": {
+    "rationale": "按直流工作点测量输入电流。",
+    "questions": ["板子可以做成 30 × 20 mm 吗？"],
+    "spec": {
+      "id": "led",
+      "summary": "5 V 红色指示灯",
+      "interfaces": [{"name": "VIN", "kind": "power_in", "v_nom": 5}],
+      "constraints": {"board_max_mm": [30, 20], "layers_max": 2},
+      "acceptance": [{
+        "id": "A1",
+        "text": "输入电流 9.5 mA，允许上下浮动 10%",
+        "testbench": {"type": "op"},
+        "measure": {"kind": "value_at", "signal": "I(VIN)"},
+        "pass": {"op": "between", "low": 0.00855, "high": 0.01045, "unit": "A"}
+      }]
+    }
+  },
+  "architect": {
+    "rationale": "只需串联限流。",
+    "topologies": [{
+      "name": "电阻限流",
+      "principle": "限流电阻和 LED 串联。",
+      "blocks": [{"id": "led", "purpose": "电源指示"}],
+      "tradeoffs": "成本低，亮度随输入电压变化。"
+    }]
+  },
+  "selector": {
+    "rationale": "采用 0805 贴片元件。",
+    "selections": [
+      {"block": "led", "role": "输入", "catalog_id": "header_1x02", "value": "5V_IN", "why": "两针"},
+      {"block": "led", "role": "限流", "catalog_id": "res_0805", "value": "330", "why": "约 9.5 mA"},
+      {"block": "led", "role": "指示", "catalog_id": "led_red_0805", "why": "有模型"}
+    ]
+  },
+  "schematic": {
+    "rationale": "按器件表中的 LED 引脚顺序连接。",
+    "patch": [
+      {"op": "replace", "path": "/nets", "value": [
+        {"name": "VIN", "nodes": [["J1","1"],["R1","1"]], "external_supply": true},
+        {"name": "LED_A", "nodes": [["R1","2"],["D1","2"]]},
+        {"name": "GND", "nodes": [["D1","1"],["J1","2"]], "external_supply": true}
+      ]},
+      {"op": "add", "path": "/board/edge_connectors/-", "value": {"ref": "J1", "side": "left"}}
+    ]
+  }
+}

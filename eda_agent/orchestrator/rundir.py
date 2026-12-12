@@ -194,7 +194,15 @@ class RunDir:
     def iteration_dir(self, n: int, branch: int = 0) -> Path:
         return self.branch_dir(branch) / "iterations" / f"{n:02d}"
 
-    def snapshot(self, design: Design, *, by: str, note: str = "", branch: int = 0) -> int:
+    def snapshot(
+        self,
+        design: Design,
+        *,
+        by: str,
+        note: str = "",
+        branch: int = 0,
+        next_state: str | None = None,
+    ) -> int:
         state = self.state()
         b = state.branch(branch)
         n = b.iteration + 1
@@ -204,6 +212,9 @@ class RunDir:
         if note:
             _write_atomic(folder / "notes.md", note.rstrip("\n") + "\n")
         b.iteration = n
+        if next_state is not None:
+            state.done.append(state.state)
+            state.state = b.state = next_state
         self.save_state(state)
         self.trace_of(branch).emit(
             "snapshot",

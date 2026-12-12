@@ -65,7 +65,21 @@ ADR-0004 还写着回退逻辑「到 M2 的编排器里实现」，PLAN 里编�
 
 ## 没定的（PLAN §16）
 
-- 换布线器、版图智能体调整规则后重布，这两层回退怎么嵌套（M3 做编排器时定，见 ADR-0018）。
+- 两层回退已定，见下。
 - TraceMaker 的时间限制：现在用它的默认值（每个变体 120 秒，review-queue D1）。主用以后要不要给固定的 `--time` 或 `--work`，
   等在我们自己的板子上测过再定。
 - TraceMaker 在我们自己生成的板子上的结果（见上）。
+
+## M3：两层回退（D47）
+
+按 `orchestrator.routers` 的顺序，跳过本机不可用的工具。首次布线不扣回退次数。
+有 DRC 结果时先留在当前工具，允许 Layout 最多改 `layout_per_router` 次（默认 2）。
+次数用完、建议没有实质改动、主动放弃或布线器报错时，直接换下一个，用上次布线前的板子重试。
+换工具只清零本工具计数。**每重布一次（包括换工具）都扣一次全路 G3 预算**（默认 4）；
+无工具可换或超限即停止。摆放失败需要改板，不能跳过摆放进入 G3。
+
+2026-12-12 核对了 [0.12.1 发布页](https://github.com/DingoOz/TraceMaker/releases/tag/v0.12.1)、
+[README](https://github.com/DingoOz/TraceMaker/blob/v0.12.1/README.md) 和
+[发布清单](https://api.github.com/repos/DingoOz/TraceMaker/releases/tags/v0.12.1)：
+GPL-3.0-or-later，Linux x86_64 的 tar.gz 的 SHA-256 与 `bakeoff.yml` 一致。
+只在 Linux CI 解压运行，仓库不附二进制。

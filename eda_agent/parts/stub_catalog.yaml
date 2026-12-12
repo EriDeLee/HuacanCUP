@@ -1,0 +1,207 @@
+# M3 的手写小器件表（M3 任务书第 4 节）。M4 换成真实目录（JLC 基础/优选件 CSV）和真实库存。
+#
+# 规则：
+# - 只放 KiCad 10 自带库里有符号、有封装，并且有可用 SPICE 模型的器件：
+#   电阻、电容、电感用 ngspice 原生元件（不写 spice，测试台按 Device:R/C/L 认）；其余必须指向 models/ 里已有的模型。
+#   这样 G2 不会因为「模型缺失」变成 sim_error。
+# - price_cny 是**手写估计**（estimated: true），不是查价得来的；jlc_basic 也是按常见情况估计的，M4 用真实目录核对。
+# - ratings 单位用国际单位制（V、A、W、F）。来源列在 ratings_note，M4 起要附数据手册页码。
+# - lm393 的模型要先 python tasks.py models 下载（review-queue D42）。
+#
+# M3 的电路只能用这份表里的器件（Selector 只能从这里选）。
+
+parts:
+  # ---------------------------------------------------------------- 电阻（ngspice 原生）
+  - id: res_0805
+    category: resistor
+    description: 0805 贴片电阻，1%，0.125 W，阻值任意（E96）
+    symbol: Device:R
+    footprint: Resistor_SMD:R_0805_2012Metric
+    value_any: true
+    ratings: {p_max: 0.125, v_max: 150}
+    price_cny: 0.01
+    jlc_basic: true
+    area_mm2: 2.6
+    estimated: true
+  - id: res_1206
+    category: resistor
+    description: 1206 贴片电阻，1%，0.25 W，阻值任意
+    symbol: Device:R
+    footprint: Resistor_SMD:R_1206_3216Metric
+    value_any: true
+    ratings: {p_max: 0.25, v_max: 200}
+    price_cny: 0.02
+    jlc_basic: true
+    area_mm2: 5.1
+    estimated: true
+  - id: res_2512_shunt
+    category: resistor
+    description: 2512 采样电阻，1 W，低阻值（1 mΩ–1 Ω）
+    symbol: Device:R
+    footprint: Resistor_SMD:R_2512_6332Metric
+    value_any: true
+    ratings: {p_max: 1.0}
+    price_cny: 0.3
+    jlc_basic: false
+    area_mm2: 20.2
+    estimated: true
+
+  # ---------------------------------------------------------------- 电容（ngspice 原生）
+  - id: cap_0805
+    category: capacitor
+    description: 0805 MLCC，X7R，50 V，100 pF–1 µF；X5R 25 V 到 10 µF
+    symbol: Device:C
+    footprint: Capacitor_SMD:C_0805_2012Metric
+    value_any: true
+    ratings: {v_max: 25}
+    price_cny: 0.02
+    jlc_basic: true
+    area_mm2: 2.6
+    estimated: true
+  - id: cap_elec_100u_35v
+    category: capacitor
+    description: 电解电容 100 µF / 35 V，直径 8 mm
+    symbol: Device:C_Polarized
+    footprint: Capacitor_THT:CP_Radial_D8.0mm_P3.50mm
+    value: 100uF
+    ratings: {v_max: 35}
+    price_cny: 0.15
+    jlc_basic: true
+    area_mm2: 50.3
+    estimated: true
+
+  # ---------------------------------------------------------------- 电感（ngspice 原生）
+  - id: ind_1210
+    category: inductor
+    description: 1210 贴片电感，1 µH–100 µH，饱和电流约 0.5 A
+    symbol: Device:L
+    footprint: Inductor_SMD:L_1210_3225Metric
+    value_any: true
+    ratings: {i_max: 0.5}
+    price_cny: 0.2
+    jlc_basic: false
+    area_mm2: 8.0
+    estimated: true
+
+  # ---------------------------------------------------------------- 半导体（models/ 里的模型）
+  - id: irlz44n
+    category: mosfet_n
+    description: N 沟道逻辑电平功率 MOSFET，55 V，47 A，RDS(on) ≤ 25 mΩ @ 5 V，TO-220
+    symbol: Transistor_FET:IRLZ44N
+    footprint: Package_TO_SOT_THT:TO-220-3_Vertical
+    value: IRLZ44N
+    mpn: IRLZ44NPBF
+    ratings: {vds_max: 55, id_max: 47, vgs_max: 16}
+    ratings_note: Infineon IRLZ44NPbF 数据手册首页参数表（M4 补页码）
+    spice: {model: IRLZ44N, lib: models/irlz44n.lib, pin_map: {"1": G, "2": D, "3": S}}
+    price_cny: 2.5
+    jlc_basic: false
+    area_mm2: 46.0
+    estimated: true
+  - id: lm393
+    category: comparator
+    description: 双比较器，开集输出，2–36 V 单电源，SOIC-8
+    symbol: Comparator:LM393
+    footprint: Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
+    value: LM393
+    mpn: LM393DR
+    ratings: {vcc_max: 36}
+    spice:
+      model: LM393_DUAL
+      lib: models/lm393.lib
+      pin_map: {"1": OUT1, "2": IN1N, "3": IN1P, "4": GND, "5": IN2P, "6": IN2N, "7": OUT2, "8": VCC}
+    notes: 输出是开集，要上拉电阻；用不到的那一路输入要接到确定电平
+    price_cny: 0.3
+    jlc_basic: true
+    area_mm2: 31.0
+    estimated: true
+  - id: lm358
+    category: opamp
+    description: 双运放，3–32 V 单电源，输入共模含地，SOIC-8
+    symbol: Amplifier_Operational:LM358
+    footprint: Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
+    value: LM358
+    mpn: LM358DR
+    ratings: {vcc_max: 32}
+    spice:
+      model: LM358_DUAL
+      lib: models/lm358.lib
+      pin_map: {"1": OUT1, "2": IN1N, "3": IN1P, "4": VNEG, "5": IN2P, "6": IN2N, "7": OUT2, "8": VPOS}
+    price_cny: 0.25
+    jlc_basic: true
+    area_mm2: 31.0
+    estimated: true
+  - id: ne555
+    category: timer
+    description: 555 定时器，4.5–16 V，DIP-8
+    symbol: Timer:NE555P
+    footprint: Package_DIP:DIP-8_W7.62mm
+    value: NE555P
+    mpn: NE555P
+    ratings: {vcc_max: 16}
+    spice:
+      model: NE555
+      lib: models/ua555.lib
+      pin_map: {"1": GND, "2": TRIG, "3": OUT, "4": RESET, "5": CTRL, "6": THRES, "7": DISCH, "8": VCC}
+    notes: 模型地用全局节点 0，GND 脚必须接电路的地网络（models/README.md）
+    price_cny: 0.6
+    jlc_basic: false
+    area_mm2: 90.0
+    estimated: true
+  - id: led_red_0805
+    category: led
+    description: 红色 LED，0805，Vf 约 1.85 V @ 10 mA，If 最大 20 mA
+    symbol: Device:LED
+    footprint: LED_SMD:LED_0805_2012Metric
+    value: Red
+    ratings: {i_max: 0.02}
+    spice: {model: LED_RED_GENERIC, lib: models/led_red_generic.lib, pin_map: {"1": K, "2": A}}
+    notes: 模型是自写的通用二极管卡（D26），只用于指示灯
+    price_cny: 0.03
+    jlc_basic: true
+    area_mm2: 2.6
+    estimated: true
+
+  # ---------------------------------------------------------------- 连接器（不进仿真，接口激励代替，D23）
+  - id: screw_terminal_2p
+    category: connector
+    description: 5.00 mm 两位接线端子，大电流（约 10 A 级）
+    symbol: Connector:Screw_Terminal_01x02
+    footprint: TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal
+    value_any: true
+    ratings: {i_max: 13.5}
+    price_cny: 0.5
+    jlc_basic: false
+    area_mm2: 110.0
+    estimated: true
+  - id: header_1x02
+    category: connector
+    description: 2.54 mm 两针排针，小电流信号或逻辑电源
+    symbol: Connector_Generic:Conn_01x02
+    footprint: Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical
+    value_any: true
+    ratings: {i_max: 3}
+    price_cny: 0.05
+    jlc_basic: true
+    area_mm2: 13.0
+    estimated: true
+  - id: header_1x03
+    category: connector
+    description: 2.54 mm 三针排针
+    symbol: Connector_Generic:Conn_01x03
+    footprint: Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
+    value_any: true
+    ratings: {i_max: 3}
+    price_cny: 0.06
+    jlc_basic: true
+    area_mm2: 19.4
+    estimated: true
+
+# 「优先库存」策略用的假库存（测试数据，不是哪个真实用户的库存；M4 换成 memory/users/<id>/inventory.yaml）。
+inventory:
+  - {part: irlz44n, qty: 5, location: 测试数据-抽屉 A1}
+  - {part: lm393, qty: 10, location: 测试数据-抽屉 A2}
+  - {part: res_0805, qty: 500, location: 测试数据-电阻本}
+  - {part: cap_0805, qty: 300, location: 测试数据-电容本}
+  - {part: screw_terminal_2p, qty: 6, location: 测试数据-盒子 B}
+  - {part: header_1x02, qty: 40, location: 测试数据-盒子 B}
