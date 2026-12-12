@@ -17,10 +17,28 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from eda_agent.emit.kicad_sym import SymbolDef, load_symbol
 from eda_agent.ir.models import Design
+from eda_agent.sim.fetch_models import downloaded_model
 from eda_agent.tools.ngspice import SimResult
 from eda_agent.tools.runner import ToolResult
+
+# models/lm393.lib 不在仓库里，要先 python tasks.py models 下载（review-queue D42）。
+# 用到它的测试（overcurrent_cutoff 的测试台、G2）算工具测试，没下载时跳过。
+LM393_MISSING = not downloaded_model("lm393.lib").exists()
+NEEDS_LM393 = (
+    pytest.mark.tools,
+    pytest.mark.skipif(LM393_MISSING, reason="models/lm393.lib 没下载：python tasks.py models"),
+)
+
+
+def needs_lm393(func: Any) -> Any:
+    for mark in NEEDS_LM393:
+        func = mark(func)
+    return func
+
 
 SYMBOLS: dict[str, dict[str, list[tuple[str, str, str]]]] = {
     "Device": {

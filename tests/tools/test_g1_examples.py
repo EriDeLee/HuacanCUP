@@ -4,9 +4,9 @@ AGENTS.md：改判定逻辑要附样例回归。
 需要 KiCad 自带的符号库和封装库（.tools/kicad/share，Linux 上是 /usr/share/kicad）；
 ERC 那一步由 tests/tools/test_examples.py 和冒烟覆盖。
 
-已知该过的必须过。uno_like_board 过不了是样例本身的问题（review-queue D14）：
-CH340C 的 CTS、DSR、RI、DCD 四个输入脚和 ATmega328P 的 ADC6、ADC7 两个输入脚都没接，也没标 NC。
-规则没有为了让它过去而放宽，所以这里把它的失败集合钉住：规则变了、样例变了，都要有意识地改这里。
+12 个样例都必须过。uno_like_board 原来过不了（review-queue D14）：CH340C 的 CTS、DSR、RI、DCD
+四个输入脚和 ATmega328P 的 ADC6、ADC7 两个输入脚没接、也没标 NC。M3 开头用户定了改样例：
+这 6 个脚写进 nc_pins，规则不动。以后哪个样例过不了，先查样例，再在 KNOWN_SAMPLE_PROBLEMS 里钉住。
 """
 
 from __future__ import annotations
@@ -21,16 +21,7 @@ from eda_agent.ir.spec import load_spec
 pytestmark = pytest.mark.tools
 
 EXAMPLES = sorted((REPO_ROOT / "examples").glob("*/design.json"))
-KNOWN_SAMPLE_PROBLEMS = {
-    "uno_like_board": {
-        ("rule.dangling_pin", "U1.19"),
-        ("rule.dangling_pin", "U1.22"),
-        ("rule.dangling_pin", "U2.9"),
-        ("rule.dangling_pin", "U2.10"),
-        ("rule.dangling_pin", "U2.11"),
-        ("rule.dangling_pin", "U2.12"),
-    }
-}
+KNOWN_SAMPLE_PROBLEMS: dict[str, set[tuple[str, str]]] = {}
 
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.parent.name)

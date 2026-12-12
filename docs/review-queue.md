@@ -90,15 +90,15 @@
 - G2：这块板没有 `spec.json`，所以 G2 没有验收标准可判，没有跑，也没有替它编 spec。你说它没仿真过；等有 spec 再判，判不过就记在这里。
 - 没有遗留的要你定的事。
 
-### P4 uno_like_board 的 6 个悬空输入脚（D14）
+### P4 uno_like_board 的 6 个悬空输入脚（已改，D14）
 
-- 给 U2 写 `nc_pins: ["9","10","11","12"]`、U1 写 `nc_pins: ["19","22"]`，样例就能过 G1，一行的事；规则不动。你定改不改样例。
+- 你在 M3 任务书里定了改样例：U2 写 `nc_pins: ["9","10","11","12"]`、U1 写 `nc_pins: ["19","22"]`，规则没动。
+  2026-11-11 改完，12 个样例 G1 全过（`tests/tools/test_g1_examples.py` 20 条全过），uno_like_board 的工程生成测试也过。
 
-### P5 两个 SPICE 模型的问题（D26）
+### P5 两个 SPICE 模型的问题（已处理，D26、D42）
 
-- LM393 模型文件里没有许可文字，能不能再分发没确认：接受，还是换成 TI 官网的当前版本。
-- `models/irlz44n.lib` 是本仓库自写的 VDMOS 卡（和 `led_red_generic.lib` 一样的测试夹具），算不算任务书说的
-  「智能体拟合的行为模型」（M4 的事）。我的理解是不算。
+- LM393：查了 TI 官网，查不到允许再分发的说法，反而写着禁止，所以从仓库里移除，改成下载（D42）。
+- `models/irlz44n.lib`：照你说的，不算「智能体拟合的行为模型」，文件头和 `models/README.md` 写清楚了。
 
 ### P6 M3 要接着做的，M2 没动的部分
 
@@ -228,6 +228,8 @@
   规则变了或样例变了都要有意识地改那个测试。
 - 要让它过：给这 6 个脚写 `nc_pins`（U2：`["9","10","11","12"]`，U1：`["19","22"]`），一行的事；你定。
 - 其他：把输入脚悬空当警告而不是错误——我没选，PLAN §7 写的是「未标 NC 的输入/电源脚」。
+- **2026-11-11 更新**：你在 M3 任务书里定了改样例，已按上面写进 `nc_pins`，规则没动；样例过 G1，
+  测试里钉住的失败集合删掉了（P4）。
 
 ### D15 IR 加 `Part.nc_pins`：明确不接的引脚
 
@@ -359,6 +361,7 @@
   去下载 TI / Infineon 的官方模型提交进仓库（许可没核实）。
 - 请你定：LM393 的许可是否接受；IRLZ44N 这种手写的 VDMOS 卡算不算「智能体拟合的行为模型」
   （任务书说那是 M4 的事）。我的理解是：这只是和 `led_red_generic.lib` 一样的测试夹具，不是拟合流程。
+- **2026-11-11 更新**：LM393 从仓库移除、改成下载（D42）；IRLZ44N 照任务书写明「不是拟合模型」，文件头和 README 都写了。
 
 ### D27 两个新电路放在 `tests/circuits/`，不放 `examples/`
 
@@ -550,4 +553,78 @@
   云端换成和 KiCad 自带一样的 ngspice 版本（只对齐版本，数仍不准）；只在快要超限时才复核（发现不了被低估的尖峰）。
 - 撤回：`SimEnv.confirm = False` 就回到原来的做法；或删掉 `sim/accuracy.py` 和 `gates/sim.py` 里的 `_confirmed_stress`。
 - Linux 上的结果：待 CI 验证（推送后补）。
+
+## M3 里做的选择（2026-11-11 起，D41 起）
+
+### D41 建板固定 UUID 种子，.dsn 不写绝对路径：同一块板导出的 .dsn 逐字节一样
+
+- 起因（M3 任务书 0.1）：M2 里 li4s_protect 有一次 auto 摆放的 GND 没布通。两份 `.dsn` 的坐标、网络一样，
+  差别只在顺序：pcbnew 给新封装随机分配 UUID，存盘按 UUID 排序，DSN 导出跟着板上的顺序写。
+  同一份 `.dsn` 用 fastroute 布 3 次结果相同；换个顺序结果就变（细节和数字见 ADR-0018「M3 开头查清了」）。
+- 选了：`board_build.py` 建板前调 `pcbnew.KIID.SeedGenerator(20261111)`；`specctra.py` 导出、导回前也固定种子，
+  导出后把 `.dsn` 第一行 `(pcb "<绝对路径>"` 改成只有文件名。种子是常数，不进配置。
+  测试：`tests/tools/test_dsn_determinism.py`（led、li4s_protect，建板 + 摆放 + 导出两次，`.kicad_pcb`、`.dsn` 逐字节一样）。
+- 其他选项：导出后自己把 `.dsn` 各段排序（要写一个 Specctra 解析器，而且 `.kicad_pcb` 的顺序还是乱的）；
+  建板后按位号重排封装（pcbnew 的 Python 接口改不了存盘顺序）；不改，验收继续靠 3 次取最差值。
+- 理由：从源头固定，`.kicad_pcb` 和 `.dsn` 一起变得可重复；M3 的拓扑指纹去重、断点续跑、缓存都要「同样输入同样输出」。
+- 代价：顺序固定后，某个摆放如果恰好排出布线器布不通的顺序，就每次都布不通（不再偶尔碰巧通过）。这是好事（可复现），
+  但 G3 回退时「什么都不改再布一次」不会有用，版图智能体必须真的改点什么。
+- 撤回：删掉两处 `SeedGenerator` 和 `normalize_header`。
+
+### D42 LM393 模型移出仓库，改成下载
+
+- 查的结果（2026-11-11）：
+  - 仓库里原来那份来自 github.com/semianalog/mod12003（GitHub API 显示仓库许可是 CC0-1.0）；文件本身是 1990 年
+    PARTS 4.03 生成的 National Semiconductor 宏模型，没有许可文字。CC0 只能由权利人声明，那个仓库的作者不是 NS / TI，
+    所以 CC0 不能当成这个模型的许可。
+  - TI 官网 LM393 产品页的 PSpice 模型是 `slcj016b.zip`（下载核实过，里面的 `lm393.lib` 实际是 `LM2903B`，
+    2021 年版，文件头只有免责声明）。TI 的「Important notice and disclaimer」（ti.com/legal/important-notice-and-disclaimer.html，
+    exa 搜索结果原文）写：只许为使用 TI 产品的应用开发而用，「Other reproduction and display of these resources is prohibited」。
+  - 结论：查不到允许再分发的说法，TI 的条款还明确禁止。按任务书移除。（Tavily 当天额度用完，这一轮用的是 exa 和直接下载，单一来源：TI 自己的页面。）
+- 选了：`git rm --cached models/lm393.lib`，`.gitignore` 加上它；`python tasks.py models`（`eda_agent/sim/fetch_models.py`）
+  从 mod12003 的固定提交下载、校验 SHA-256，去掉文件尾的 Ctrl-Z、换行统一成 LF，前面加来源说明，后面接上本仓库写的 `LM393_DUAL`。
+  下载出来的模型部分和原来仓库里那份逐行相同（不含注释），所以仿真结果不变。CI 在 lint 之前先下载。
+  用到它的 42 个原有测试（overcurrent_cutoff 的测试台快照、G2、波形图、测量）加上从 `test_spice_lib` 拆出来的 1 个，
+  标成 `tools`，没下载时跳过；`python tasks.py test` 因此少了这些，`test-tools` 多了这些。
+- 其他选项：换成 TI 当前的模型（一样不能再分发，而且是 PSpice 写法，ngspice 要改）；
+  自己按数据手册写一个比较器行为模型（那就是 M4「智能体拟合模型」的活）；保留并接受风险（你在任务书里说了不行就移除）。
+- 撤回：把下载出来的文件 `git add -f` 回去，删 `.gitignore` 那一行和测试上的 `needs_lm393`。
+- 注意：下载地址是第三方 GitHub 仓库，它删了或改了就下载失败（哈希钉死，不会悄悄换内容）。
+
+### D43 LLM 层：三种接口、只用标准库发 HTTP、结构化输出不开 strict
+
+- 选了：`eda_agent/llm/` 支持三种接口——Anthropic Messages（`kind: anthropic`）、OpenAI 兼容 Chat Completions
+  （`openai_chat`）、OpenAI Responses（`openai_responses`，用户 2026-11-11 加的）。请求和返回的字段按当天读的官方参考文档写
+  （Anthropic `/v1/messages`；OpenAI chat/completions、responses 的 create 页），单测用按文档示例手写的返回（`tests/fixtures/llm/providers.json`），
+  没有真实调用过（没有密钥，见第 9 节）。
+  - HTTP 用标准库 `urllib`，不加 SDK 依赖；`jsonschema` 从开发依赖挪到运行依赖（版本不变 4.26.0），因为校验输出要用它。
+  - 结构化输出：接口自带的 JSON Schema 约束打开（Anthropic `output_config.format`、Chat `response_format`、Responses `text.format`），
+    但 OpenAI 两种都**不开 `strict`**：strict 要求每层 `additionalProperties: false` 且字段全部必填，pydantic 生成的 Schema 不满足。
+    不管接口约束了没有，本地都再按 Schema 校验一次，这才是判据；校验失败把错误原样发回去重来，最多 3 次，每次都进 trace。
+    不支持 `response_format` 的兼容网关在 config 里设 `structured: prompt`，只靠提示 + 本地校验。
+  - Responses 接口发 `store: false`，每次都把完整输入发过去，不依赖服务端存的对话（回放、缓存只看本地）。
+  - 用量统一成「未命中输入 / 命中缓存输入 / 写缓存 / 输出」四项：OpenAI 的 input_tokens 含缓存部分，要减掉；Anthropic 的本来就不含。
+  - 退避：网络错误、429、5xx 重试，等待 = min(上限, 基数 × 2^(n−1)) × 随机 0.5–1.5，`Retry-After` 更长就用它；其余 4xx 不重试。
+  - 单价按 2026-11-11 官方价目表抄进 `config.example.yaml`（Anthropic 用 5 分钟缓存写入价）。表里没有的模型费用按 0 记，cost 事件标 `priced: false`，不是悄悄当免费。
+- 其他选项：用官方 SDK（anthropic、openai 两个包，多两个依赖，网关兼容性也要另外处理）；只做 Chat Completions（Responses 是用户点名要的）；
+  OpenAI 开 strict（要另写一套 Schema 转换，把可选字段改成 `["x","null"]`）。
+- 撤回：`eda_agent/llm/providers.py` 是唯一和接口格式打交道的文件。
+
+### D44 模型调用缓存：磁盘文件、默认跨路共享
+
+- 选了：`runs/.llm_cache/<前两位>/<sha256>.json`，key 是规范化请求（供应商种类、地址、模型、系统提示、消息、工具、输出 Schema、max_tokens、温度，
+  按键排序序列化）的 sha256，不含密钥。命中就不发请求，trace 照样记一条 `llm_call`（`cached: true`、费用 0）。
+  `llm.cache.share_across_branches` 默认 true：不同的路发出完全相同的请求时复用（各路提示里有差异约束，真正相同的请求不多）。
+  设成 false 时 key 里加上路号。
+- 其他选项：缓存放在每次运行的目录里（同一个需求再跑一次就没法复用，评测重跑要重新付费）；默认不共享。
+- 代价：缓存目录跨运行共用，「同一个需求跑 3 次看稳定性」时第 2、3 次会直接命中缓存、结果一样——第 9 节跑稳定性时要关掉缓存或换目录（到时在汇报里写明用了哪种）。
+- 撤回：`llm.cache.enabled: false`。
+
+### D46 trace 的 branch 改成必填，共享阶段写 null
+
+- 选了：`schemas/trace.schema.json` 里 `branch` 必填，类型 `integer | null`。共享阶段（S0–S2）和汇合（S7b）写 null，各路写路号。
+  `TraceWriter` 有缺省路号，`for_branch(k)` 得到写同一个文件、缺省写第 k 路的写入器，所以工具调用、ERC、布线、DRC 这些
+  由各层代码写的事件不用逐个传 branch，也都带上了。续跑时序号从文件里最后一条接着数。
+- 其他选项：继续可选（回放代码要猜缺了是什么意思）；共享阶段写 -1（和「第几路」混在一个数轴上）。
+- 撤回：schema 的 `required` 去掉 `branch`。
 

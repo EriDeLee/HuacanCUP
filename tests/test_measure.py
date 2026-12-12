@@ -15,7 +15,7 @@ from eda_agent.ir.spec import Spec, load_spec
 from eda_agent.sim.measure import evaluate
 from eda_agent.sim.testbench import ATTEMPTS, Bench, build_bench
 from eda_agent.tools.ngspice import parse_measurements
-from tests.helpers import fake_sim
+from tests.helpers import fake_sim, needs_lm393
 
 CIRCUITS = REPO_ROOT / "tests" / "circuits"
 EXAMPLES = REPO_ROOT / "examples"
@@ -85,21 +85,25 @@ def overcurrent(acceptance: str = "A1", **patch: Any) -> Bench:
     return bench_of(EXAMPLES / "overcurrent_cutoff", acceptance, patch)
 
 
+@needs_lm393
 def test_a_meas_value_is_the_measurement() -> None:
     m = evaluate(overcurrent("A2"), fake_sim(m_a2=1.98))
     assert (m.status, m.value) == ("ok", 1.98)
 
 
+@needs_lm393
 def test_a_meas_that_never_ran_is_an_error() -> None:
     m = evaluate(overcurrent("A2"), fake_sim(m_a9=1.98))
     assert m.status == "error" and "m_a2" in m.message
 
 
+@needs_lm393
 def test_a_non_finite_meas_value_is_an_error() -> None:
     assert evaluate(overcurrent("A2"), fake_sim(m_a2=math.inf)).status == "error"
     assert evaluate(overcurrent("A2"), fake_sim(m_a2=math.nan)).status == "error"
 
 
+@needs_lm393
 def test_a_failed_meas_that_is_not_about_a_condition_is_an_error() -> None:
     m = evaluate(overcurrent("A2"), fake_sim(m_a2=None))
     assert m.status == "error" and "失败" in m.message
@@ -108,6 +112,7 @@ def test_a_failed_meas_that_is_not_about_a_condition_is_an_error() -> None:
 # ---------------------------------------------------------------- time_until
 
 
+@needs_lm393
 def test_time_until_is_the_meas_interval() -> None:
     m = evaluate(overcurrent("A1"), fake_sim(m_a1=7.2e-5))
     assert (m.status, m.value) == ("ok", 7.2e-5)
@@ -120,6 +125,7 @@ def _time_vectors(current: list[float]) -> dict[str, list[float]]:
     }
 
 
+@needs_lm393
 def test_time_until_when_the_condition_already_holds_at_after_is_zero() -> None:
     """.meas 在没有穿越时失败；after 那一刻条件已经成立，间隔就是 0。"""
     sim = fake_sim(_time_vectors([0.1] * 7), m_a1=None)
@@ -128,6 +134,7 @@ def test_time_until_when_the_condition_already_holds_at_after_is_zero() -> None:
     assert "已经成立" in m.message
 
 
+@needs_lm393
 def test_time_until_when_the_condition_never_holds_is_unmet_not_an_error() -> None:
     """负载电流一直是 10 A，从没降到 0.5 A 以下：电路没切断，这是 fail，不是 sim_error。"""
     sim = fake_sim(_time_vectors([10.0] * 7), m_a1=None)
@@ -136,6 +143,7 @@ def test_time_until_when_the_condition_never_holds_is_unmet_not_an_error() -> No
     assert "没有满足" in m.message
 
 
+@needs_lm393
 def test_time_until_with_after_beyond_the_simulation_is_an_error() -> None:
     sim = fake_sim(_time_vectors([10.0] * 2), m_a1=None)  # 只仿真到 1 ms，after 是 2 ms
     assert evaluate(overcurrent("A1"), sim).status == "error"

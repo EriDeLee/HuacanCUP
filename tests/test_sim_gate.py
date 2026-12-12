@@ -19,7 +19,7 @@ from eda_agent.ir.models import Design, load_design
 from eda_agent.ir.spec import Spec, load_spec
 from eda_agent.tools.ngspice import SimResult
 from eda_agent.trace import TraceWriter, read_trace
-from tests.helpers import fake_sim
+from tests.helpers import fake_sim, needs_lm393
 
 DIVIDER = REPO_ROOT / "tests" / "circuits" / "voltage_divider"
 OVERCURRENT = REPO_ROOT / "examples" / "overcurrent_cutoff"
@@ -194,6 +194,7 @@ def overcurrent_a1() -> tuple[Design, Spec]:
     return load_design(OVERCURRENT / "design.json"), only_a1
 
 
+@needs_lm393
 def test_convergence_attempts_go_in_order_and_each_one_is_recorded(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     sim = Scripted(aborted(), aborted(), aborted(), overcurrent_ok())
@@ -222,6 +223,7 @@ def test_convergence_attempts_go_in_order_and_each_one_is_recorded(tmp_path: Pat
     assert f.artifacts[0] == "branches/0/sim/A1.short_step.cir"
 
 
+@needs_lm393
 def test_ngspice_settings_and_models_follow_every_attempt(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     sim = Scripted(aborted(), overcurrent_ok())
@@ -232,6 +234,7 @@ def test_ngspice_settings_and_models_follow_every_attempt(tmp_path: Path) -> Non
     assert (models / "lm393.lib").read_bytes() == (REPO_ROOT / "models" / "lm393.lib").read_bytes()
 
 
+@needs_lm393
 def test_four_failed_attempts_are_a_sim_error_not_a_fail(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     sim = Scripted(aborted())
@@ -244,6 +247,7 @@ def test_four_failed_attempts_are_a_sim_error_not_a_fail(tmp_path: Path) -> None
     assert not report.passed and report.counts["sim_error"] == 1 and report.counts["fail"] == 0
 
 
+@needs_lm393
 def test_an_aborted_run_is_a_convergence_failure_even_if_the_ok_flag_is_set(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     half_done = fake_sim(
@@ -256,6 +260,7 @@ def test_an_aborted_run_is_a_convergence_failure_even_if_the_ok_flag_is_set(tmp_
     assert [a.outcome for a in f.attempts] == ["error", "ok"] and f.status == "pass"
 
 
+@needs_lm393
 def test_errors_that_a_different_setting_cannot_fix_do_not_retry(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     bad = fake_sim(
@@ -271,6 +276,7 @@ def test_errors_that_a_different_setting_cannot_fix_do_not_retry(tmp_path: Path)
     assert f.detail["reason"] == "ngspice_error"
 
 
+@needs_lm393
 def test_a_timeout_stops_the_attempts(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     sim = Scripted(fake_sim(ok=False, timed_out=True, exit_code=None))
@@ -283,6 +289,7 @@ def test_a_timeout_stops_the_attempts(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- unmet 和测量出错
 
 
+@needs_lm393
 def test_a_circuit_that_never_does_the_thing_is_a_fail_with_no_measured_value(
     tmp_path: Path,
 ) -> None:
@@ -294,6 +301,7 @@ def test_a_circuit_that_never_does_the_thing_is_a_fail_with_no_measured_value(
     assert "没有满足" in f.message
 
 
+@needs_lm393
 def test_a_measurement_that_did_not_come_out_is_a_sim_error(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     f = by_id(sim_gate(design, spec, env(tmp_path, Scripted(fake_sim({"time": [0.0]})))))["A1"]
@@ -329,6 +337,7 @@ def test_a_spec_with_no_acceptance_criteria_does_not_pass(tmp_path: Path) -> Non
     assert report.counts["total"] == 0
 
 
+@needs_lm393
 def test_trace_events_say_which_branch_and_validate_against_the_schema(
     tmp_path: Path, trace_validator: Draft202012Validator
 ) -> None:
@@ -375,6 +384,7 @@ def with_rounds(monkeypatch: pytest.MonkeyPatch, rounds: Rounds) -> None:
     monkeypatch.setattr("eda_agent.gates.sim.confirm", fake)
 
 
+@needs_lm393
 def test_transient_peaks_come_from_the_strict_series_and_the_files_are_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -404,6 +414,7 @@ def test_transient_peaks_come_from_the_strict_series_and_the_files_are_kept(
     assert check["settings"] == "gear" and check["runs"][1] == {"trtol": 0.5, "step_divisor": 2}
 
 
+@needs_lm393
 def test_entries_that_never_settle_are_left_out_and_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -416,6 +427,7 @@ def test_entries_that_never_settle_are_left_out_and_named(
     assert len(sim.calls) == 5, "判定一次，复核最多 4 轮"
 
 
+@needs_lm393
 def test_if_the_strict_runs_fail_the_verdict_stands_and_no_peaks_are_reported(
     tmp_path: Path,
 ) -> None:
@@ -438,6 +450,7 @@ def test_analyses_without_time_steps_are_not_rechecked(tmp_path: Path) -> None:
     assert not (tmp_path / "branches" / "0" / "sim" / "check").exists()
 
 
+@needs_lm393
 def test_the_recheck_can_be_switched_off(tmp_path: Path) -> None:
     design, spec = overcurrent_a1()
     sim = Scripted(overcurrent_ok())
@@ -445,6 +458,7 @@ def test_the_recheck_can_be_switched_off(tmp_path: Path) -> None:
     assert len(sim.calls) == 1
 
 
+@needs_lm393
 def test_recheck_runs_are_in_the_trace_and_validate_against_the_schema(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trace_validator: Draft202012Validator
 ) -> None:

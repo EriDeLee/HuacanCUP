@@ -20,6 +20,7 @@ import sexpr
 ORIGIN_MM = (100.0, 100.0)
 MARGIN_MM = 1.0
 MIN_GAP_MM = 1.0
+UUID_SEED = 20261111
 
 
 def mm(value):
@@ -206,6 +207,10 @@ def place_parts(design, footprints, corner):
 
 
 def build(netlist, design, footprint_dir, out, omit_paths):
+    # pcbnew 给每个新对象随机生成 UUID，存盘时封装按 UUID 排序；DSN 导出又按板上的封装顺序写
+    # 摆放、封装图形和网络的焊盘，于是同一份输入每次建板导出的 .dsn 顺序都不同（M3 0.1）。
+    # 固定 UUID 生成器的种子，同样的输入得到同样的 UUID、同样的顺序。
+    pcbnew.KIID.SeedGenerator(UUID_SEED)
     comps, nets = read_netlist(netlist)
     board = pcbnew.NewBoard(str(out))
     board.SetCopperLayerCount(design["board"]["layers"])

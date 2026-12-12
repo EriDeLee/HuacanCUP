@@ -20,6 +20,7 @@ from eda_agent.ir.models import Design
 from eda_agent.ir.spec import Spec
 from eda_agent.sim.accuracy import strict_plan
 from eda_agent.sim.testbench import ATTEMPTS, Bench, BenchError, build_bench
+from tests.helpers import NEEDS_LM393, needs_lm393
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 CIRCUITS = REPO_ROOT / "tests" / "circuits"
@@ -49,20 +50,27 @@ def from_folder(folder: Path, acceptance: str = "A1", attempt: int = 0) -> Bench
 
 # ---------------------------------------------------------------- 快照
 
-CASES = [
+BASE_CASES = [
     ("divider_op", CIRCUITS / "voltage_divider", "A1", 0),
     ("divider_op_current", CIRCUITS / "voltage_divider", "A2", 0),
     ("rc_ac_freq_at_db", CIRCUITS / "rc_lowpass", "A1", 0),
     ("rc_ac_gain", CIRCUITS / "rc_lowpass", "A2", 0),
     ("ne555_tran_frequency", EXAMPLES / "ne555_astable", "A1", 0),
     ("lm358_ac_gain", EXAMPLES / "lm358_amp", "A1", 0),
+]
+# overcurrent_cutoff 用到 models/lm393.lib，要先下载（D42）
+LM393_CASES = [
     ("overcurrent_time_until", EXAMPLES / "overcurrent_cutoff", "A1", 0),
     ("overcurrent_time_until_uic", EXAMPLES / "overcurrent_cutoff", "A1", 3),
     ("overcurrent_min_load_dc", EXAMPLES / "overcurrent_cutoff", "A2", 0),
 ]
+CASES = [
+    *(pytest.param(*c, id=c[0]) for c in BASE_CASES),
+    *(pytest.param(*c, id=c[0], marks=NEEDS_LM393) for c in LM393_CASES),
+]
 
 
-@pytest.mark.parametrize("name, folder, acceptance, attempt", CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize("name, folder, acceptance, attempt", CASES)
 def test_generated_netlist_matches_the_snapshot(
     name: str, folder: Path, acceptance: str, attempt: int
 ) -> None:
@@ -74,7 +82,7 @@ def test_generated_netlist_matches_the_snapshot(
     assert path.read_text(encoding="utf-8") == text
 
 
-@pytest.mark.parametrize("name, folder, acceptance, attempt", CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize("name, folder, acceptance, attempt", CASES)
 def test_the_same_input_always_gives_the_same_text(
     name: str, folder: Path, acceptance: str, attempt: int
 ) -> None:
@@ -84,8 +92,9 @@ def test_the_same_input_always_gives_the_same_text(
     )
 
 
+@needs_lm393
 def test_netlists_are_ascii_and_use_relative_paths() -> None:
-    for _, folder, acceptance, attempt in CASES:
+    for _, folder, acceptance, attempt in BASE_CASES + LM393_CASES:
         text = from_folder(folder, acceptance, attempt).text
         assert text.isascii()
         for line in text.splitlines():
@@ -127,6 +136,7 @@ def test_without_a_vendor_model_ltpsa_is_not_switched_on() -> None:
     assert b.includes == () and b.settings == ()
 
 
+@needs_lm393
 def test_a_model_card_becomes_a_native_diode_or_mosfet() -> None:
     ne555 = from_folder(EXAMPLES / "ne555_astable").text
     # 二极管的端子：A 接 2 脚（阳极）、K 接 1 脚（阴极）→ 节点顺序 A K = 2 脚、1 脚
@@ -137,12 +147,14 @@ def test_a_model_card_becomes_a_native_diode_or_mosfet() -> None:
     assert "XU1 " in oc and "LM393_DUAL" in oc
 
 
+@needs_lm393
 def test_a_pin_without_a_net_gets_a_floating_node_and_no_probe() -> None:
     text = from_folder(EXAMPLES / "overcurrent_cutoff").text
     line = next(x for x in text.splitlines() if x.startswith("XU1"))
     assert "nc_U1_7" in line and "VI_U1_7" not in text
 
 
+@needs_lm393
 def test_probes_cover_every_connected_pin_of_every_simulated_part() -> None:
     b = from_folder(EXAMPLES / "overcurrent_cutoff")
     assert set(b.part_probes["Q1"]) == {"1", "2", "3"}
@@ -443,6 +455,7 @@ def _tran(measure: dict[str, Any], sim_time: str = "10ms", **tb: Any) -> Bench:
     return bench(design, spec)
 
 
+@needs_lm393
 def test_transient_analysis_line_and_the_meas_for_each_kind() -> None:
     value_at = _tran({"kind": "value_at", "signal": "V(GATE)", "at": "2.5ms"})
     assert ".tran 1e-05 0.01 0 1e-05" in value_at.text
@@ -453,6 +466,7 @@ def test_transient_analysis_line_and_the_meas_for_each_kind() -> None:
     assert ".meas tran m_a1 AVG v(GATE)" in _tran({"kind": "avg", "signal": "V(GATE)"}).text
 
 
+@needs_lm393
 def test_time_until_measures_from_after_to_the_first_crossing() -> None:
     falling = _tran(
         {"kind": "time_until", "signal": "I(LOAD_N)", "condition": "< 0.5", "after": "2ms"}
@@ -463,6 +477,7 @@ def test_time_until_measures_from_after_to_the_first_crossing() -> None:
     assert ".meas tran m_a1 TRIG AT=0 TARG v(GATE) VAL=4.5 RISE=1 TD=0" in rising.text
 
 
+@needs_lm393
 def test_frequency_measures_cycles_between_rising_edges() -> None:
     b = _tran({"kind": "frequency", "signal": "V(GATE)", "level": 2.5, "from": "1ms", "cycles": 3})
     assert (
@@ -505,6 +520,7 @@ def test_op_analysis_has_no_meas() -> None:
 # ---------------------------------------------------------------- 收敛重试的各档设置
 
 
+@needs_lm393
 def test_each_attempt_adds_more_to_the_previous_one() -> None:
     texts = [from_folder(EXAMPLES / "overcurrent_cutoff", "A1", i).text for i in range(4)]
     assert ".options" not in texts[0]
@@ -517,6 +533,7 @@ def test_each_attempt_adds_more_to_the_previous_one() -> None:
     assert [a.name for a in ATTEMPTS] == ["default", "relaxed", "gear", "short_step"]
 
 
+@needs_lm393
 def test_attempts_do_not_change_the_circuit_itself() -> None:
     def circuit(text: str) -> list[str]:
         return [x for x in text.splitlines() if not x.startswith((".options", ".tran", "*"))]
@@ -539,6 +556,7 @@ def strict(folder: Path, acceptance: str, round_number: int, options: tuple[str,
     )
 
 
+@needs_lm393
 def test_strict_settings_tighten_the_error_control_and_shrink_the_step() -> None:
     """复核峰值用的设置（D39）：第 k 轮误差系数和最大步长都是第 0 轮的 1 / 2^k。"""
     folder = EXAMPLES / "overcurrent_cutoff"
@@ -555,6 +573,7 @@ def test_strict_settings_tighten_the_error_control_and_shrink_the_step() -> None
     assert "attempt accuracy" in texts[0]
 
 
+@needs_lm393
 def test_strict_settings_leave_the_circuit_itself_alone() -> None:
     def circuit(text: str) -> list[str]:
         return [x for x in text.splitlines() if not x.startswith((".options", ".tran", "*"))]

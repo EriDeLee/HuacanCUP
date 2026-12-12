@@ -15,6 +15,9 @@ runs/
 compare/
 data/
 
+# 不能放进仓库的 SPICE 模型，python tasks.py models 下载（review-queue D42）
+models/lm393.lib
+
 # 本地配置与密钥
 config.yaml
 .env

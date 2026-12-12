@@ -7,6 +7,7 @@
     python tasks.py smoke        手写 LED 电路走完整链路（G1 → G2 → 摆放 → 布线 → G3 → 导出），
                                  任何改动后都必须保持通过
     python tasks.py schemas      由 pydantic 模型重新生成 schemas/*.schema.json（改了模型后运行）
+    python tasks.py models       下载不能放进仓库的 SPICE 模型（models/lm393.lib，D42）
 
 这里调用的是开发工具（pytest、ruff、mypy），不是 EDA 工具；EDA 工具一律走 eda_agent/tools。
 """
@@ -50,6 +51,12 @@ def smoke() -> int:
     return smoke_main([])
 
 
+def models() -> int:
+    from eda_agent.sim.fetch_models import main as fetch_main
+
+    return fetch_main()
+
+
 def schemas() -> int:
     from eda_agent.schemas import write_schemas
 
@@ -64,6 +71,7 @@ TASKS: dict[str, tuple[Callable[[], int], str]] = {
     "test-tools": (test_tools, "需要 KiCad / ngspice / 布线器的测试"),
     "smoke": (smoke, "LED 电路走完整链路：G1 → G2 → 摆放 → 布线 → G3 → 导出"),
     "schemas": (schemas, "由 pydantic 模型重新生成 schemas/*.schema.json"),
+    "models": (models, "下载不能放进仓库的 SPICE 模型到 models/（如 lm393.lib）"),
 }
 
 

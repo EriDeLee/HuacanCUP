@@ -6,6 +6,7 @@ from pathlib import Path
 
 from eda_agent.config import REPO_ROOT
 from eda_agent.sim.spice_lib import MODEL_ELEMENTS, parse_library, scan_library
+from tests.helpers import needs_lm393
 
 SAMPLE = """* comment line
 .SUBCKT LM358       1   2  99  50  28
@@ -70,6 +71,10 @@ def test_the_repository_models_are_found(tmp_path: Path) -> None:
         scan_library(REPO_ROOT / "models" / "led_red_generic.lib")["led_red_generic"].model_type
         == "d"
     )
+
+
+@needs_lm393
+def test_the_downloaded_lm393_is_found() -> None:
     assert scan_library(REPO_ROOT / "models" / "lm393.lib")["lm393_dual"].ports[-1] == "VCC"
 
 

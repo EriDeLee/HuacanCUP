@@ -13,7 +13,7 @@ from eda_agent.ir.spec import Spec, load_spec
 from eda_agent.sim.measure import Measurement
 from eda_agent.sim.plots import plot_acceptance
 from eda_agent.sim.testbench import build_bench
-from tests.helpers import fake_sim
+from tests.helpers import fake_sim, needs_lm393
 from tests.test_sim_gate import Scripted, divider, divider_vectors
 
 CIRCUITS = REPO_ROOT / "tests" / "circuits"
@@ -31,6 +31,7 @@ def _config(tmp_path: Path) -> Path:
     return tmp_path / "mpl"
 
 
+@needs_lm393
 def test_a_transient_plot_is_a_png(tmp_path: Path) -> None:
     b = _bench(EXAMPLES / "overcurrent_cutoff", "A1")
     t = np.linspace(0, 0.006, 600)
@@ -79,6 +80,7 @@ def test_a_dc_operating_point_has_no_waveform_to_draw(tmp_path: Path) -> None:
     assert out is None and not (tmp_path / "A1.png").exists()
 
 
+@needs_lm393
 def test_missing_vectors_mean_no_plot_instead_of_a_crash(tmp_path: Path) -> None:
     b = _bench(EXAMPLES / "overcurrent_cutoff", "A1")
     out = plot_acceptance(
@@ -92,6 +94,7 @@ def test_missing_vectors_mean_no_plot_instead_of_a_crash(tmp_path: Path) -> None
     assert out is None
 
 
+@needs_lm393
 def test_the_gate_adds_the_plot_to_the_artifacts_of_a_transient_criterion(tmp_path: Path) -> None:
     design = load_design(EXAMPLES / "overcurrent_cutoff" / "design.json")
     spec = load_spec(EXAMPLES / "overcurrent_cutoff" / "spec.json")

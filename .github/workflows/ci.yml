@@ -89,6 +89,9 @@ jobs:
             venv/bin/python -m pip install -r requirements-dev.txt
           } 2>&1 | tee ci-logs/2-python.log
 
+      - name: 下载不能放进仓库的 SPICE 模型 (LM393，钉死提交和 SHA-256，review-queue D42)
+        run: venv/bin/python tasks.py models 2>&1 | tee ci-logs/2b-models.log
+
       - name: lint
         run: venv/bin/python tasks.py lint 2>&1 | tee ci-logs/3-lint.log
 
@@ -133,12 +136,13 @@ jobs:
             ci-logs/
             runs/smoke-*/summary.json
             runs/smoke-*/trace.jsonl
-            runs/smoke-*/gates/
-            runs/smoke-*/branches/
-            runs/smoke-*/placement/*.json
+            runs/smoke-*/state.json
+            runs/smoke-*/branches/*/iterations/
+            runs/smoke-*/branches/*/sim/
+            runs/smoke-*/branches/*/placement/*.json
+            runs/smoke-*/branches/*/kicad/*.kicad_sch
             runs/smoke-*/logs/
             runs/smoke-*/final/renders/
-            runs/smoke-*/kicad/*.kicad_sch
             .pytest_tmp/
           if-no-files-found: warn
           retention-days: 14

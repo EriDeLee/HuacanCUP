@@ -20,7 +20,8 @@
     {
       "ref": "U2", "block": "usb_uart", "value": "CH340C",
       "symbol": "Interface_USB:CH340C", "footprint": "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm",
-      "mpn": "CH340C", "lcsc": "C84681"
+      "mpn": "CH340C", "lcsc": "C84681",
+      "nc_pins": ["9", "10", "11", "12"]
     },
     {"ref": "C3", "block": "usb_uart", "value": "100nF", "symbol": "Device:C", "footprint": "Capacitor_SMD:C_0805_2012Metric", "anchor": "U2"},
     {"ref": "C4", "block": "usb_uart", "value": "100nF", "symbol": "Device:C", "footprint": "Capacitor_SMD:C_0805_2012Metric", "anchor": "U2"},
@@ -29,7 +30,8 @@
     {
       "ref": "U1", "block": "mcu", "value": "ATmega328P-AU",
       "symbol": "MCU_Microchip_ATmega:ATmega328P-A", "footprint": "Package_QFP:TQFP-32_7x7mm_P0.8mm",
-      "mpn": "ATMEGA328P-AU"
+      "mpn": "ATMEGA328P-AU",
+      "nc_pins": ["19", "22"]
     },
     {"ref": "C1", "block": "mcu", "value": "100nF", "symbol": "Device:C", "footprint": "Capacitor_SMD:C_0805_2012Metric", "anchor": "U1"},
     {"ref": "C2", "block": "mcu", "value": "100nF", "symbol": "Device:C", "footprint": "Capacitor_SMD:C_0805_2012Metric", "anchor": "U1"},
