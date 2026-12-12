@@ -131,7 +131,12 @@ def test_committed_schemas_match_their_models(name: str) -> None:
 
 
 def test_the_expected_schemas_are_exported() -> None:
-    assert set(GENERATED) == {"design.schema.json", "spec.schema.json", "gate_report.schema.json"}
+    assert set(GENERATED) == {
+        "design.schema.json",
+        "spec.schema.json",
+        "gate_report.schema.json",
+        "ranking.schema.json",
+    }
 
 
 def test_the_examples_satisfy_the_json_schema() -> None:

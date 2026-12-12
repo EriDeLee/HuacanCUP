@@ -42,17 +42,21 @@ from eda_agent.gates.sim import SimEnv, sim_gate
 from eda_agent.gates.static import static_gate
 from eda_agent.ir.models import load_design
 from eda_agent.ir.spec import Spec, load_spec
+from eda_agent.orchestrator.rundir import RunDir
 from eda_agent.placement.run import PlacementReport, place_board
 from eda_agent.tools.kicad_cli import KicadCli
 from eda_agent.tools.kicad_python import run_kicad_script
 from eda_agent.tools.runner import ToolResult, run_tool
 from eda_agent.tools.sandbox import sandbox_env
-from eda_agent.trace import TraceWriter
 
 SCHEMATIC_MODES = ("engine", "skidl")
 
 
 class Smoke:
+    """运行目录用 RunDir（PLAN §5.4，M3 起）：设计存成 branches/0/iterations/00/design.json，
+    各关的报告写进同一层的 gates/，每一关记一条 gate 事件；工程在 branches/0/kicad/，
+    摆放、布线的副本在 branches/0/ 下，trace 里的事件都带 branch 0。"""
+
     def __init__(self, design_path: Path, runs_dir: Path, schematic: str = "engine") -> None:
         self.design_path = design_path.resolve()
         self.design = load_design(self.design_path)
@@ -61,15 +65,19 @@ class Smoke:
         self.schematic_mode = schematic
         self.project: SchematicProject | None = None
         self.name = self.design_path.parent.name
-        self.run_id = f"smoke-{self.name}-{datetime.now():%Y%m%d-%H%M%S}"
-        self.run_dir = runs_dir / self.run_id
-        self.trace = TraceWriter(self.run_dir / "trace.jsonl", self.run_id)
+        self.rundir = RunDir.create(
+            runs_dir, f"冒烟：{self.design_path}", prefix=f"smoke-{self.name}"
+        )
+        self.run_id = self.rundir.run_id
+        self.run_dir = self.rundir.path
+        self.branch_dir = self.rundir.branch_dir(0)
+        self.trace = self.rundir.trace_of(0)
+        self.rundir.snapshot(self.design, by="example", note=f"冒烟用的手写设计 {self.design_path}")
         self.cfg = load_config()
         self.tools = self.cfg.tools
-        self.logs = self.run_dir / "logs"
+        self.logs = self.rundir.logs_dir
         self.net_names: dict[str, str] = {}  # 设计里的网络名 → KiCad 网表 / PCB 里的网络名
-        self.gates_dir = self.run_dir / "gates"
-        self.gates_dir.mkdir(parents=True, exist_ok=True)
+        self.gates_dir = self.rundir.gates_dir(0)
         self.kicad = KicadCli(self.tools, log_dir=self.logs, trace=self.trace)
         self.gates: dict[str, GateReport] = {}
 
@@ -86,11 +94,10 @@ class Smoke:
         self.trace.emit("step", name=name, status="ok", detail=detail)
 
     def _record(self, key: str, report: GateReport) -> GateReport:
+        """报告写成 gates/<key>.gate.json（工具自己的原始报告是 gates/<key>.json），
+        记一条 gate 事件。"""
         self.gates[key] = report
-        (self.gates_dir / f"{key}.gate.json").write_text(
-            json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        self.rundir.record_gate(report, branch=0, name=f"{key}.gate")
         return report
 
     def _kicad_script(self, script: str, args: list[str | Path], cwd: Path) -> ToolResult:
@@ -99,7 +106,7 @@ class Smoke:
         )
 
     def schematic(self) -> Path:
-        out_dir = self.run_dir / "kicad"
+        out_dir = self.rundir.kicad_dir_of(0)
         if self.schematic_mode == "engine":
             with self.step("schematic") as detail:
                 self.project, root = emit_schematic(
@@ -206,7 +213,7 @@ class Smoke:
 
     def simulate(self, spec: Spec) -> GateReport:
         """G2。文件放在 branches/0/sim/（ADR-0016，单路就是 0）。"""
-        sim_dir = self.run_dir / "branches" / "0" / "sim"
+        sim_dir = self.rundir.sim_dir_of(0)
         sim_dir.mkdir(parents=True, exist_ok=True)
         with self.step("sim") as detail:
             env = SimEnv(
@@ -246,7 +253,7 @@ class Smoke:
 
     def place(self, pcb: Path) -> tuple[Path, PlacementReport]:
         """摆放在副本上做，两个布线器都从摆好的这块板出发。步骤记录由 place_board 自己写。"""
-        work = self.run_dir / "placement"
+        work = self.branch_dir / "placement"
         target = copy_project(pcb, work, self.name)
         report = place_board(
             self.tools,
@@ -266,7 +273,7 @@ class Smoke:
     def route(self, pcb: Path, router: str) -> Path:
         """布线在副本上做。多页原理图的每一页都要一起复制，DRC 的原理图一致性检查会读整个原理图。"""
         with self.step(f"route-{router}") as detail:
-            target = copy_project(pcb, self.run_dir / f"route-{router}", self.name)
+            target = copy_project(pcb, self.branch_dir / f"route-{router}", self.name)
             detail["seconds"] = round(
                 route_board(self.tools, target, router, log_dir=self.logs, trace=self.trace), 1
             )

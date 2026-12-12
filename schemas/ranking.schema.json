@@ -1,0 +1,299 @@
+{
+  "$defs": {
+    "BranchEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "minimum": 0,
+          "title": "Branch",
+          "type": "integer"
+        },
+        "topology": {
+          "description": "方案智能体给的拓扑名",
+          "title": "Topology",
+          "type": "string"
+        },
+        "strategy": {
+          "description": "选型策略：inventory / jlc_basic / min_area",
+          "title": "Strategy",
+          "type": "string"
+        },
+        "topology_fingerprint": {
+          "default": "",
+          "title": "Topology Fingerprint",
+          "type": "string"
+        },
+        "bom_fingerprint": {
+          "default": "",
+          "title": "Bom Fingerprint",
+          "type": "string"
+        },
+        "merged_into": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "指纹重复被合并到哪一路",
+          "title": "Merged Into"
+        },
+        "gates": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "每个 Gate 最后一次的结果；None = 没跑到",
+          "propertyNames": {
+            "enum": [
+              "static",
+              "sim",
+              "drc"
+            ]
+          },
+          "title": "Gates",
+          "type": "object"
+        },
+        "failed_findings": {
+          "description": "没过的 finding（gate:id），不得隐瞒",
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Findings",
+          "type": "array"
+        },
+        "status": {
+          "default": "failed",
+          "enum": [
+            "passed_all",
+            "failed",
+            "stopped",
+            "merged"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "stop_reason": {
+          "default": "",
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "metrics": {
+          "$ref": "#/$defs/BranchMetrics",
+          "default": {
+            "margins": {},
+            "board_area_mm2": null,
+            "bom_cost_cny": null,
+            "inventory_share": null
+          }
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "程序按权重算的分数；没全过的路为 None",
+          "title": "Score"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "程序算的名次，1 是胜出",
+          "title": "Rank"
+        },
+        "eliminated_reason": {
+          "default": "",
+          "description": "ReviewAgent 写的淘汰理由（只给被淘汰的路）",
+          "title": "Eliminated Reason",
+          "type": "string"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "branch",
+        "topology",
+        "strategy"
+      ],
+      "title": "BranchEntry",
+      "type": "object"
+    },
+    "BranchMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "margins": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "G2 每条验收标准的有符号相对余量（PLAN §5.3）",
+          "title": "Margins",
+          "type": "object"
+        },
+        "board_area_mm2": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Board Area Mm2"
+        },
+        "bom_cost_cny": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "来自器件表，可能是估计",
+          "title": "Bom Cost Cny"
+        },
+        "inventory_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "库存件占比（按器件数）",
+          "title": "Inventory Share"
+        }
+      },
+      "title": "BranchMetrics",
+      "type": "object"
+    },
+    "UserChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "minimum": 0,
+          "title": "Branch",
+          "type": "integer"
+        },
+        "at": {
+          "description": "ISO 时间",
+          "title": "At",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "at"
+      ],
+      "title": "UserChoice",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "weights": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "排名权重（运行前固定，来自 config.yaml）",
+      "title": "Weights",
+      "type": "object"
+    },
+    "exchange": {
+      "default": "on",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "title": "Exchange",
+      "type": "string"
+    },
+    "winner": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "程序选出的胜出路；一路都没全过时为当前最好",
+      "title": "Winner"
+    },
+    "all_failed": {
+      "default": false,
+      "description": "一路都没全过：winner 是「当前最好」",
+      "title": "All Failed",
+      "type": "boolean"
+    },
+    "branches": {
+      "items": {
+        "$ref": "#/$defs/BranchEntry"
+      },
+      "title": "Branches",
+      "type": "array"
+    },
+    "user_choice": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UserChoice"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "run_id"
+  ],
+  "title": "Ranking",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ranking.schema.json"
+}
