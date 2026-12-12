@@ -25,6 +25,8 @@ class Message:
     tool_calls: tuple[ToolCall, ...] = ()
     tool_call_id: str = ""  # role 为 tool 时：回答的是哪一次调用
     tool_name: str = ""
+    # Responses 在 store=false 下续接工具轮次需要带回原始输出项（含加密推理项）。
+    response_items: tuple[dict[str, Any], ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         data: dict[str, Any] = {"role": self.role, "content": self.content}
@@ -35,6 +37,8 @@ class Message:
         if self.tool_call_id:
             data["tool_call_id"] = self.tool_call_id
             data["tool_name"] = self.tool_name
+        if self.response_items:
+            data["response_items"] = list(self.response_items)
         return data
 
     @classmethod
@@ -48,6 +52,7 @@ class Message:
             ),
             tool_call_id=data.get("tool_call_id", ""),
             tool_name=data.get("tool_name", ""),
+            response_items=tuple(data.get("response_items", ())),
         )
 
 

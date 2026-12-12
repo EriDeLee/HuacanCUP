@@ -365,7 +365,9 @@ class OpenAIResponsesProvider:
     def body(self, request: ProviderRequest) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
         for m in request.messages:
-            if m.role == "tool":
+            if m.role == "assistant" and m.response_items:
+                items.extend(m.response_items)
+            elif m.role == "tool":
                 items.append(
                     {"type": "function_call_output", "call_id": m.tool_call_id, "output": m.content}
                 )
@@ -390,6 +392,7 @@ class OpenAIResponsesProvider:
             "max_output_tokens": request.max_tokens,
             # 不让服务端存对话：每次都把完整的输入发过去，回放、缓存都只看本地记录
             "store": False,
+            "include": ["reasoning.encrypted_content"],
         }
         if request.temperature is not None:
             body["temperature"] = request.temperature
@@ -424,8 +427,8 @@ class OpenAIResponsesProvider:
 
 
 def parse_openai_responses(data: dict[str, Any]) -> ProviderResponse:
-    if data.get("error"):
-        raise LLMError(f"Responses 返回错误：{data['error']}", body=json.dumps(data)[-2000:])
+    if data.get("error") or data.get("status") in ("failed", "cancelled"):
+        raise LLMError("Responses 请求失败", body=json.dumps(data)[-2000:])
     texts: list[str] = []
     calls: list[ToolCall] = []
     refused = False
@@ -474,4 +477,18 @@ def parse_openai_responses(data: dict[str, Any]) -> ProviderResponse:
 
 
 def assistant_message(response: ProviderResponse) -> Message:
-    return Message(role="assistant", content=response.text, tool_calls=response.tool_calls)
+    items = tuple(
+        item
+        for item in response.raw.get("output") or ()
+        if isinstance(item, dict)
+        and (
+            item.get("type") in ("function_call", "message")
+            or (item.get("type") == "reasoning" and item.get("encrypted_content"))
+        )
+    )
+    return Message(
+        role="assistant",
+        content=response.text,
+        tool_calls=response.tool_calls,
+        response_items=items,
+    )

@@ -224,6 +224,8 @@ class LLMClient:
     ) -> tuple[ProviderResponse, bool, float]:
         kind, base_url = self._provider_identity(provider_name)
         scope = "" if self.cfg.cache.share_across_branches or branch is None else f"b{branch}"
+        if pcfg := self.cfg.providers.get(provider_name):
+            scope += f":{pcfg.structured}"
         key = request_key(kind, base_url, request, scope)
         if self.cache is not None:
             hit = self.cache.get(key)
@@ -374,6 +376,8 @@ class LLMClient:
             total = total + (Usage() if cached else response.usage)
             total_usd += usd
             all_cached = all_cached and cached
+            if response.stop in ("max_tokens", "refusal", "other"):
+                raise LLMError(f"{agent} 未得到完整回答：{response.stop}")
             if response.tool_calls:
                 if tool_handler is None:
                     raise LLMError(f"{agent} 请求了工具，但这次调用没有提供工具")

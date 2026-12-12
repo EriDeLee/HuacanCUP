@@ -150,11 +150,30 @@ class LlmConfig(BaseModel):
 
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     tiers: dict[Tier, TierConfig] = Field(default_factory=dict)
+    backend: str = "default"
+    backends: dict[str, dict[Tier, TierConfig]] = Field(default_factory=dict)
     prices: dict[str, Price] = Field(default_factory=dict)  # 键是模型名
     timeout_s: float = Field(default=300, gt=0)
     retry: RetryConfig = RetryConfig()
     structured_attempts: int = Field(default=3, ge=1, le=3)  # AGENTS.md：校验失败重试 ≤3 次
     cache: LlmCacheConfig = LlmCacheConfig()
+
+    def select(self, backend: str | None = None) -> LlmConfig:
+        """整套切换，不能把未配置的档位悄悄发给默认供应商。"""
+        name = self.backend if backend is None else backend
+        if name == "default":
+            return self.model_copy(update={"backend": name})
+        if name not in self.backends:
+            choices = ", ".join(["default", *self.backends])
+            raise ValueError(f"未配置模型后端 {name}，可选：{choices}")
+        tiers = self.backends[name]
+        missing = {"strong", "mid", "cheap"} - tiers.keys()
+        if missing:
+            raise ValueError(f"后端 {name} 缺少档位：{', '.join(sorted(missing))}")
+        unknown = {t.provider for t in tiers.values()} - self.providers.keys()
+        if unknown:
+            raise ValueError(f"后端 {name} 引用了未配置的供应商：{', '.join(sorted(unknown))}")
+        return self.model_copy(update={"backend": name, "tiers": tiers})
 
 
 class RetryLimits(BaseModel):
@@ -211,7 +230,7 @@ def _absolute(path: Path, root: Path = REPO_ROOT) -> Path:
     return path if path.is_absolute() else Path(os.path.abspath(root / path))
 
 
-def load_config(path: Path | None = None) -> Config:
+def load_config(path: Path | None = None, *, backend: str | None = None) -> Config:
     source = path or default_config_path()
     raw = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
     cfg = Config.model_validate(raw)
@@ -224,7 +243,7 @@ def load_config(path: Path | None = None) -> Config:
         }
     )
     cache = cfg.llm.cache.model_copy(update={"dir": _absolute(cfg.llm.cache.dir)})
-    llm = cfg.llm.model_copy(update={"cache": cache})
+    llm = cfg.llm.select(backend).model_copy(update={"cache": cache})
     return cfg.model_copy(update={"tools": resolved, "llm": llm})
 
 
